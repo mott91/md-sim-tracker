@@ -15,20 +15,192 @@ import webbrowser
 import re
 import subprocess
 import tempfile
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 from pathlib import Path
 from datetime import datetime
 from collections import defaultdict
-from flask import Flask, render_template_string, jsonify
+from flask import Flask, render_template_string, jsonify, request
 import argparse
 
 class SimulationMonitor:
-    def __init__(self, base_dir="~/jl", remote_configs=None):
+    def __init__(self, base_dir="~/jl", remote_configs=None, tasks_file="simulation_tasks.json", 
+                 email_recipient="csav4386@student.uibk.ac.at", email_enabled=True):
         self.base_dir = Path(base_dir).expanduser()
         self.compounds = ["anthracene", "rubrene"]
         self.sim_types = ["dimer_vac", "dimer_mof", "monomers_mof"]
         self.running = False
         self.current_data = None
         self.remote_configs = remote_configs or []
+        self.tasks_file = tasks_file
+        self.tasks = self.load_tasks()
+        self.email_recipient = email_recipient
+        self.email_enabled = email_enabled
+        self.notification_history_file = "notification_history.json"
+        self.notification_history = self.load_notification_history()
+    
+    def load_notification_history(self):
+        """Load notification history to avoid duplicate emails"""
+        try:
+            if Path(self.notification_history_file).exists():
+                with open(self.notification_history_file, 'r') as f:
+                    return json.load(f)
+            return {}
+        except Exception as e:
+            print(f"Error loading notification history: {e}")
+            return {}
+    
+    def save_notification_history(self):
+        """Save notification history"""
+        try:
+            with open(self.notification_history_file, 'w') as f:
+                json.dump(self.notification_history, f, indent=2)
+        except Exception as e:
+            print(f"Error saving notification history: {e}")
+    
+    def send_email_notification(self, subject, body):
+        """Send email notification using local mail command"""
+        if not self.email_enabled:
+            return False
+        
+        try:
+            # Using the mail command (requires mailutils or similar)
+            process = subprocess.Popen(
+                ['mail', '-s', subject, self.email_recipient],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE
+            )
+            process.communicate(input=body.encode())
+            print(f"\u2709\ufe0f  Email sent: {subject}")
+            return True
+        except Exception as e:
+            print(f"Warning: Could not send email: {e}")
+            print(f"Subject: {subject}")
+            print(f"Body: {body}")
+            return False
+    
+    def check_and_notify(self, simulations):
+        """Check for completed or stopped simulations and send notifications"""
+        if not self.email_enabled:
+            return
+        
+        for sim in simulations:
+            # Create unique identifier for this simulation state
+            sim_id = f"{sim['location']}_{sim['compound']}_{sim['simulation_type']}_{sim.get('simulation_name', sim['filename'])}"
+            
+            # Check if simulation completed (>= 1 ns)
+            ns_completed = sim['steps_completed'] * 2 / 1000000
+            if ns_completed >= 1.0:
+                notify_key = f"{sim_id}_completed"
+                if notify_key not in self.notification_history:
+                    subject = f"\u2705 Simulation Completed: {sim['compound']} {sim['simulation_type']}"
+                    body = f"""
+Simulation has reached 1 ns target!
+
+Compound: {sim['compound']}
+Type: {sim['simulation_type']}
+Location: {sim['location']} ({sim['host']})
+Simulation Time: {sim.get('simulation_time', 'N/A')}
+Current Step: {sim['current_step']:,}
+File Size: {sim['file_size_mb']:.1f} MB
+
+Status: COMPLETED
+Timestamp: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+"""
+                    if self.send_email_notification(subject, body):
+                        self.notification_history[notify_key] = datetime.now().isoformat()
+                        self.save_notification_history()
+            
+            # Check if simulation stopped unexpectedly (was running, now stopped)
+            elif sim['status'] == 'stopped':
+                notify_key = f"{sim_id}_stopped_{sim['last_modified']}"
+                if notify_key not in self.notification_history:
+                    # Only notify if it was recently active (< 24 hours since last update)
+                    if sim['time_since_update_sec'] > 3600 and sim['time_since_update_sec'] < 86400:
+                        subject = f"\u26a0\ufe0f  Simulation Stopped: {sim['compound']} {sim['simulation_type']}"
+                        body = f"""
+Simulation has stopped running.
+
+Compound: {sim['compound']}
+Type: {sim['simulation_type']}
+Location: {sim['location']} ({sim['host']})
+Current Step: {sim['current_step']:,}
+Simulation Time: {sim.get('simulation_time', 'N/A')}
+Last Modified: {sim['last_modified']}
+Time Since Update: {sim['time_since_update_sec']/3600:.1f} hours
+
+Status: STOPPED
+Timestamp: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+"""
+                        if self.send_email_notification(subject, body):
+                            self.notification_history[notify_key] = datetime.now().isoformat()
+                            self.save_notification_history()
+    
+    def load_tasks(self):
+        """Load manual tasks from JSON file"""
+        try:
+            if Path(self.tasks_file).exists():
+                with open(self.tasks_file, 'r') as f:
+                    return json.load(f)
+            return []
+        except Exception as e:
+            print(f"Error loading tasks: {e}")
+            return []
+    
+    def save_tasks(self):
+        """Save tasks to JSON file"""
+        try:
+            with open(self.tasks_file, 'w') as f:
+                json.dump(self.tasks, f, indent=2)
+        except Exception as e:
+            print(f"Error saving tasks: {e}")
+    
+    def add_task(self, compound, sim_type, description, target_ns=1.0, priority="medium"):
+        """Add a new simulation task"""
+        task = {
+            'id': str(int(time.time() * 1000)),  # Unique ID based on timestamp
+            'compound': compound,
+            'simulation_type': sim_type,
+            'description': description,
+            'target_ns': target_ns,
+            'priority': priority,
+            'created_at': datetime.now().isoformat(),
+            'completed': False,
+            'notes': []
+        }
+        self.tasks.append(task)
+        self.save_tasks()
+        return task
+    
+    def complete_task(self, task_id):
+        """Mark a task as completed"""
+        for task in self.tasks:
+            if task['id'] == task_id:
+                task['completed'] = True
+                task['completed_at'] = datetime.now().isoformat()
+                self.save_tasks()
+                return True
+        return False
+    
+    def delete_task(self, task_id):
+        """Delete a task"""
+        self.tasks = [t for t in self.tasks if t['id'] != task_id]
+        self.save_tasks()
+        return True
+    
+    def add_task_note(self, task_id, note):
+        """Add a note to a task"""
+        for task in self.tasks:
+            if task['id'] == task_id:
+                task['notes'].append({
+                    'text': note,
+                    'timestamp': datetime.now().isoformat()
+                })
+                self.save_tasks()
+                return True
+        return False
         
     def scan_directories(self):
         """Scan all simulation directories (local and remote) and extract progress"""
@@ -478,10 +650,71 @@ class SimulationMonitor:
     def update_data(self):
         """Update simulation data"""
         simulations = self.scan_directories()
+        
+        # Check for notifications
+        self.check_and_notify(simulations)
+        
+        # Create a combined list of simulations and unmatched tasks
+        all_entries = []
+        
+        # Add all actual simulations
+        for sim in simulations:
+            sim['entry_type'] = 'simulation'
+            all_entries.append(sim)
+        
+        # Check tasks and add unmatched ones as placeholder entries
+        for task in self.tasks:
+            if not task['completed']:
+                # Look for matching simulation
+                matched = False
+                for sim in simulations:
+                    if (sim['compound'] == task['compound'] and 
+                        sim['simulation_type'] == task['simulation_type']):
+                        # Mark the simulation with this task
+                        sim['has_task'] = True
+                        sim['task_id'] = task['id']
+                        sim['task_description'] = task['description']
+                        sim['task_priority'] = task.get('priority', 'medium')
+                        sim['task_target_ns'] = task.get('target_ns', 1.0)
+                        matched = True
+                        break
+                
+                # If no matching simulation, add task as a placeholder entry
+                if not matched:
+                    placeholder = {
+                        'entry_type': 'task',
+                        'task_id': task['id'],
+                        'compound': task['compound'],
+                        'simulation_type': task['simulation_type'],
+                        'simulation_name': task['description'],
+                        'description': task['description'],
+                        'filename': 'Not started',
+                        'filepath': '',
+                        'start_step': 0,
+                        'current_step': 0,
+                        'steps_completed': 0,
+                        'simulation_time': '0 fs',
+                        'current_time': '0 fs',
+                        'total_data_points': 0,
+                        'last_modified': task['created_at'],
+                        'status': 'pending',
+                        'time_since_update_sec': 0,
+                        'file_size_mb': 0,
+                        'steps_per_hour': 0,
+                        'file_count': 0,
+                        'location': 'task',
+                        'host': 'N/A',
+                        'task_priority': task.get('priority', 'medium'),
+                        'task_target_ns': task.get('target_ns', 1.0)
+                    }
+                    all_entries.append(placeholder)
+        
         self.current_data = {
             'last_scan': datetime.now().isoformat(),
             'total_simulations': len(simulations),
-            'simulations': simulations,
+            'total_entries': len(all_entries),
+            'simulations': all_entries,
+            'tasks': self.tasks,
             'summary': self.generate_summary(simulations)
         }
         
@@ -510,7 +743,10 @@ class SimulationMonitor:
             'total_file_size_mb': float(df['file_size_mb'].sum()),
             'avg_steps_per_hour': float(df['steps_per_hour'].mean()) if not df['steps_per_hour'].isna().all() else 0.0,
             'running_simulations': int(len(df[df['status'] == 'running'])),
-            'recently_active': int(len(df[df['time_since_update_sec'] < 3600]))
+            'recently_active': int(len(df[df['time_since_update_sec'] < 3600])),
+            'pending_tasks': len([t for t in self.tasks if not t['completed']]),
+            'completed_tasks': len([t for t in self.tasks if t['completed']]),
+            'email_notifications': self.email_enabled
         }
         
         return summary
@@ -521,11 +757,12 @@ class SimulationMonitor:
         while self.running:
             try:
                 self.update_data()
-                local_count = len([s for s in self.current_data['simulations'] if s['location'] == 'local'])
-                remote_count = len([s for s in self.current_data['simulations'] if s['location'] == 'remote'])
+                local_count = len([s for s in self.current_data['simulations'] if s.get('location') == 'local'])
+                remote_count = len([s for s in self.current_data['simulations'] if s.get('location') == 'remote'])
+                task_count = len([s for s in self.current_data['simulations'] if s.get('entry_type') == 'task'])
                 print(f"[{datetime.now().strftime('%H:%M:%S')}] Updated data - "
                       f"{self.current_data['total_simulations']} simulations "
-                      f"(local: {local_count}, remote: {remote_count}), "
+                      f"(local: {local_count}, remote: {remote_count}, tasks: {task_count}), "
                       f"{self.current_data['summary'].get('running_simulations', 0)} running")
                 time.sleep(interval)
             except KeyboardInterrupt:
@@ -620,6 +857,36 @@ HTML_TEMPLATE = """
         tr.completed:hover {
             background-color: #c3e6cb;
         }
+        tr.task-pending {
+            background-color: #fff3cd;
+            font-style: italic;
+        }
+        tr.task-pending:hover {
+            background-color: #ffe69c;
+        }
+        .task-badge {
+            background-color: #17a2b8;
+            color: white;
+            padding: 3px 8px;
+            border-radius: 12px;
+            font-size: 0.75em;
+            font-weight: bold;
+            margin-left: 5px;
+        }
+        .entry-type {
+            padding: 2px 6px;
+            border-radius: 12px;
+            font-size: 0.75em;
+            font-weight: bold;
+        }
+        .entry-simulation {
+            background-color: #e3f2fd;
+            color: #1565c0;
+        }
+        .entry-task {
+            background-color: #fff3cd;
+            color: #856404;
+        }
         .status {
             padding: 4px 12px;
             border-radius: 20px;
@@ -678,6 +945,62 @@ HTML_TEMPLATE = """
             font-weight: bold;
             text-shadow: 0 0 3px rgba(0,0,0,0.3);
         }
+        .tasks-section {
+            background: white;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+        }
+        .tasks-section h2 {
+            background: #764ba2;
+            color: white;
+            margin: 0;
+            padding: 20px;
+        }
+        .task-form {
+            padding: 20px;
+            background: #f8f9fa;
+            border-bottom: 2px solid #e9ecef;
+        }
+        .task-form input, .task-form select, .task-form textarea {
+            margin: 5px;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        .task-form button {
+            background: #764ba2;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .task-form button:hover {
+            background: #5e3a7e;
+        }
+        .btn-complete {
+            background: #28a745;
+            color: white;
+            padding: 5px 10px;
+            margin: 2px;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 0.85em;
+        }
+        .btn-delete {
+            background: #dc3545;
+            color: white;
+            padding: 5px 10px;
+            margin: 2px;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 0.85em;
+        }
         .refresh-info {
             position: fixed;
             top: 20px;
@@ -700,7 +1023,9 @@ HTML_TEMPLATE = """
         <p>Monitoring local and cluster simulations (remote takes priority)</p>
         <p>Total simulations: {{ data.total_simulations }} | 
            Running: {{ data.summary.running_simulations }} |
-           Recently active: {{ data.summary.recently_active }}</p>
+           Recently active: {{ data.summary.recently_active }} |
+           Pending tasks: {{ data.summary.pending_tasks }}
+           {% if data.summary.email_notifications %} | \U0001f4e7 Email alerts: ON{% endif %}</p>
         <p>Local: {{ data.summary.by_location.get('local', 0) }} | 
            Remote: {{ data.summary.by_location.get('remote', 0) }}</p>
     </div>
@@ -722,16 +1047,48 @@ HTML_TEMPLATE = """
             <h3>Active Sims</h3>
             <div class="value">{{ data.summary.running_simulations }}</div>
         </div>
+        <div class="summary-card">
+            <h3>Pending Tasks</h3>
+            <div class="value">{{ data.summary.pending_tasks }}</div>
+        </div>
+    </div>
+    
+    <div class="tasks-section">
+        <h2>\U0001f4cb Add New Task</h2>
+        <div class="task-form">
+            <form id="addTaskForm" onsubmit="addTask(event)">
+                <select id="taskCompound" required>
+                    <option value="">Select Compound</option>
+                    <option value="anthracene">Anthracene</option>
+                    <option value="rubrene">Rubrene</option>
+                </select>
+                <select id="taskSimType" required>
+                    <option value="">Select Type</option>
+                    <option value="dimer_vac">Dimer Vac</option>
+                    <option value="dimer_mof">Dimer MOF</option>
+                    <option value="monomers_mof">Monomers MOF</option>
+                </select>
+                <input type="text" id="taskDescription" placeholder="Description" required style="width: 300px;">
+                <input type="number" id="taskTarget" placeholder="Target (ns)" value="1.0" step="0.1" min="0.1" style="width: 100px;">
+                <select id="taskPriority">
+                    <option value="low">Low</option>
+                    <option value="medium" selected>Medium</option>
+                    <option value="high">High</option>
+                </select>
+                <button type="submit">\u2795 Add Task</button>
+            </form>
+        </div>
     </div>
     
     <div class="simulations">
-        <h2>\U0001f4ca Simulation Details</h2>
+        <h2>\U0001f4ca Simulations & Tasks</h2>
         <table>
             <tr>
+                <th>Type</th>
                 <th>Location</th>
                 <th>Compound</th>
-                <th>Type</th>
-                <th>Simulation</th>
+                <th>Sim Type</th>
+                <th>Simulation / Task</th>
                 <th>Files</th>
                 <th>Status</th>
                 <th>Current Step</th>
@@ -740,33 +1097,78 @@ HTML_TEMPLATE = """
                 <th>File Size</th>
                 <th>Rate (steps/hr)</th>
                 <th>Last Update</th>
+                <th>Actions</th>
             </tr>
             {% for sim in data.simulations %}
             {% set ns_completed = sim.steps_completed * 2 / 1000000 %}
-            {% set progress_percent = (ns_completed / 1.0 * 100) if ns_completed < 1.0 else 100 %}
-            {% set is_completed = ns_completed >= 1.0 %}
-            <tr{% if is_completed %} class="completed"{% endif %}>
+            {% set progress_percent = (ns_completed / sim.get('task_target_ns', 1.0) * 100) if ns_completed < sim.get('task_target_ns', 1.0) else 100 %}
+            {% set is_completed = ns_completed >= sim.get('task_target_ns', 1.0) %}
+            {% set is_task_entry = sim.entry_type == 'task' %}
+            <tr{% if is_completed %} class="completed"{% elif is_task_entry %} class="task-pending"{% endif %}>
                 <td>
+                    <span class="entry-type entry-{{ sim.entry_type }}">
+                        {% if is_task_entry %}\U0001f4cb TASK{% else %}\U0001f4be SIM{% endif %}
+                    </span>
+                </td>
+                <td>
+                    {% if not is_task_entry %}
                     <span class="location location-{{ sim.location }}">
                         {{ sim.host if sim.location == 'remote' else 'local' }}
                     </span>
+                    {% else %}
+                    <span style="color: #6c757d;">\u2014</span>
+                    {% endif %}
                 </td>
                 <td><strong>{{ sim.compound }}</strong></td>
                 <td>{{ sim.simulation_type.replace('_', ' ').title() }}</td>
-                <td>{{ sim.simulation_name if sim.simulation_name else sim.filename }}</td>
                 <td>
-                    {% if sim.file_count > 1 %}
-                        <span style="background-color: #e3f2fd; padding: 2px 6px; border-radius: 12px; font-size: 0.85em;">
-                            {{ sim.file_count }} files
-                        </span>
-                    {% else %}
-                        1 file
+                    {{ sim.simulation_name if sim.simulation_name else sim.filename }}
+                    {% if sim.get('has_task') %}
+                    <span class="task-badge">
+                        \U0001f3af {{ sim.task_priority.upper() }} 
+                        ({{ sim.task_target_ns }} ns)
+                    </span>
+                    {% endif %}
+                    {% if is_task_entry %}
+                    <br><span style="font-size: 0.85em; color: #856404;">{{ sim.description }}</span>
                     {% endif %}
                 </td>
-                <td><span class="status status-{{ sim.status }}">{{ sim.status.replace('_', ' ').title() }}</span></td>
-                <td>{{ "{:,}".format(sim.current_step) }}</td>
-                <td>{{ sim.current_time }}</td>
                 <td>
+                    {% if not is_task_entry %}
+                        {% if sim.file_count > 1 %}
+                            <span style="background-color: #e3f2fd; padding: 2px 6px; border-radius: 12px; font-size: 0.85em;">
+                                {{ sim.file_count }} files
+                            </span>
+                        {% else %}
+                            1 file
+                        {% endif %}
+                    {% else %}
+                        <span style="color: #6c757d;">\u2014</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if is_task_entry %}
+                    <span class="status" style="background-color: #fff3cd; color: #856404;">To Do</span>
+                    {% else %}
+                    <span class="status status-{{ sim.status }}">{{ sim.status.replace('_', ' ').title() }}</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if not is_task_entry %}
+                    {{ "{:,}".format(sim.current_step) }}
+                    {% else %}
+                    <span style="color: #6c757d;">\u2014</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if not is_task_entry %}
+                    {{ sim.current_time }}
+                    {% else %}
+                    <span style="color: #6c757d;">\u2014</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if not is_task_entry %}
                     <div style="display: flex; align-items: center; gap: 10px;">
                         <div class="progress-bar">
                             <div class="progress-fill{% if is_completed %} completed{% endif %}" style="width: {{ progress_percent }}%"></div>
@@ -781,14 +1183,84 @@ HTML_TEMPLATE = """
                             {% endif %}
                         </span>
                     </div>
+                    {% else %}
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <div class="progress-bar">
+                            <div class="progress-fill" style="width: 0%"></div>
+                        </div>
+                        <span style="color: #856404; font-style: italic;">Target: {{ sim.task_target_ns }} ns</span>
+                    </div>
+                    {% endif %}
                 </td>
-                <td>{{ "%.1f"|format(sim.file_size_mb) }} MB</td>
-                <td>{{ "%.0f"|format(sim.steps_per_hour) if sim.steps_per_hour else "N/A" }}</td>
-                <td>{{ sim.last_modified[11:19] }}</td>
+                <td>
+                    {% if not is_task_entry %}
+                    {{ "%.1f"|format(sim.file_size_mb) }} MB
+                    {% else %}
+                    <span style="color: #6c757d;">\u2014</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if not is_task_entry %}
+                    {{ "%.0f"|format(sim.steps_per_hour) if sim.steps_per_hour else "N/A" }}
+                    {% else %}
+                    <span style="color: #6c757d;">\u2014</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if not is_task_entry %}
+                    {{ sim.last_modified[11:19] }}
+                    {% else %}
+                    <span style="color: #6c757d; font-size: 0.85em;">{{ sim.last_modified[:10] }}</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if is_task_entry %}
+                    <button class="btn-delete" onclick="deleteTask('{{ sim.task_id }}')">\u2717 Delete</button>
+                    {% elif sim.get('has_task') %}
+                    <button class="btn-complete" onclick="completeTask('{{ sim.task_id }}')">\u2713 Done</button>
+                    {% else %}
+                    <span style="color: #6c757d;">\u2014</span>
+                    {% endif %}
+                </td>
             </tr>
             {% endfor %}
         </table>
     </div>
+    
+    <script>
+    function addTask(event) {
+        event.preventDefault();
+        const compound = document.getElementById('taskCompound').value;
+        const simType = document.getElementById('taskSimType').value;
+        const description = document.getElementById('taskDescription').value;
+        const target = document.getElementById('taskTarget').value;
+        const priority = document.getElementById('taskPriority').value;
+        
+        fetch('/api/tasks/add', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({compound, sim_type: simType, description, target_ns: parseFloat(target), priority})
+        }).then(() => location.reload());
+    }
+    
+    function completeTask(taskId) {
+        fetch('/api/tasks/complete', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({task_id: taskId})
+        }).then(() => location.reload());
+    }
+    
+    function deleteTask(taskId) {
+        if (confirm('Delete this task?')) {
+            fetch('/api/tasks/delete', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({task_id: taskId})
+            }).then(() => location.reload());
+        }
+    }
+    </script>
 </body>
 </html>
 """
@@ -814,6 +1286,39 @@ def api_status():
         'timestamp': datetime.now().isoformat()
     })
 
+@app.route('/api/tasks/add', methods=['POST'])
+def api_add_task():
+    if not monitor:
+        return jsonify({'error': 'Monitor not initialized'}), 500
+    
+    data = request.get_json()
+    task = monitor.add_task(
+        compound=data['compound'],
+        sim_type=data['sim_type'],
+        description=data['description'],
+        target_ns=data.get('target_ns', 1.0),
+        priority=data.get('priority', 'medium')
+    )
+    return jsonify({'success': True, 'task': task})
+
+@app.route('/api/tasks/complete', methods=['POST'])
+def api_complete_task():
+    if not monitor:
+        return jsonify({'error': 'Monitor not initialized'}), 500
+    
+    data = request.get_json()
+    success = monitor.complete_task(data['task_id'])
+    return jsonify({'success': success})
+
+@app.route('/api/tasks/delete', methods=['POST'])
+def api_delete_task():
+    if not monitor:
+        return jsonify({'error': 'Monitor not initialized'}), 500
+    
+    data = request.get_json()
+    success = monitor.delete_task(data['task_id'])
+    return jsonify({'success': success})
+
 def main():
     global monitor
     
@@ -824,6 +1329,8 @@ def main():
     parser.add_argument('--no-browser', action='store_true', help='Don\'t open browser automatically')
     parser.add_argument('--remote-host', action='append', help='Remote host (format: user@host)')
     parser.add_argument('--remote-path', action='append', help='Remote base path (corresponding to each remote-host)')
+    parser.add_argument('--email', default='csav4386@student.uibk.ac.at', help='Email address for notifications')
+    parser.add_argument('--no-email', action='store_true', help='Disable email notifications')
     
     args = parser.parse_args()
     
@@ -831,6 +1338,13 @@ def main():
     print(f"\U0001f4c1 Local directory: {Path(args.base_dir).expanduser()}")
     print(f"\U0001f310 Web interface: http://localhost:{args.port}")
     print(f"\u23f1\ufe0f  Update interval: {args.interval} seconds")
+    
+    # Email notification setup
+    email_enabled = not args.no_email
+    if email_enabled:
+        print(f"\U0001f4e7 Email notifications: ON \u2192 {args.email}")
+    else:
+        print("\U0001f4e7 Email notifications: OFF")
     
     # Setup remote configurations
     remote_configs = []
@@ -864,7 +1378,12 @@ def main():
     print("\u2139\ufe0f  Remote simulations take priority (local duplicates hidden)")
     
     # Initialize monitor
-    monitor = SimulationMonitor(args.base_dir, remote_configs)
+    monitor = SimulationMonitor(
+        args.base_dir, 
+        remote_configs, 
+        email_recipient=args.email,
+        email_enabled=email_enabled
+    )
     
     # Initial scan
     print("\U0001f4ca Performing initial scan...")
