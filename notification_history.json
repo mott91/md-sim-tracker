@@ -1,4 +1,15 @@
 {
   "local_anthracene_dimer_vac_vac_anthracene_dimer_vac_completed": "2025-10-08T13:12:50.748263",
-  "local_rubrene_dimer_vac_vac_rubrene_dimer_vac_completed": "2025-10-08T13:12:50.786444"
+  "local_rubrene_dimer_vac_vac_rubrene_dimer_vac_completed": "2025-10-08T13:12:50.786444",
+  "remote_rubrene_monomers_mof_mof_rubrene_monomer_mof_stopped_2025-10-10T07:53:24": "2025-10-10T08:53:46.620533",
+  "local_anthracene_dimer_mof_mof_anthracene_dimer_mof_stopped_2025-10-19T23:48:41.588283": "2025-10-20T00:48:55.162151",
+  "local_anthracene_dimer_mof_mof_anthracene_dimer_mof_stopped_2025-10-24T20:58:20.267510": "2025-10-24T21:58:32.675721",
+  "local_anthracene_dimer_mof_mof_anthracene_dimer_mof_stopped_2025-11-05T01:35:23.436491": "2025-11-05T02:35:39.229571",
+  "local_rubrene_monomers_mof_mof_rubrene_monomer_mof_stopped_2025-11-09T06:59:28.522075": "2025-11-09T11:54:19.794181",
+  "local_anthracene_monomers_mof_mof_anthracene_monomer_mof_stopped_2025-11-09T06:59:19.645887": "2025-11-09T11:57:45.344653",
+  "remote_anthracene_monomers_mof_mof_anthracene_monomer_mof_stopped_2025-11-09T12:18:54": "2025-11-09T13:19:02.828402",
+  "remote_rubrene_monomers_mof_mof_rubrene_monomer_mof_stopped_2025-11-09T12:18:43": "2025-11-09T13:19:02.869537",
+  "local_anthracene_dimer_mof_mof_anthracene_dimer_mof_stopped_2025-11-10T01:13:10.422013": "2025-11-10T02:13:11.141551",
+  "local_anthracene_monomers_mof_mof_anthracene_monomer_mof_stopped_2025-11-09T12:18:54.338226": "2025-11-10T10:43:34.124931",
+  "local_rubrene_monomers_mof_mof_rubrene_monomer_mof_stopped_2025-11-09T12:18:43.830004": "2025-11-10T10:43:34.155103"
 }

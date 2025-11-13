@@ -787,229 +787,351 @@ HTML_TEMPLATE = """
     <meta charset="utf-8">
     <meta http-equiv="refresh" content="30">
     <style>
-        body { 
-            font-family: 'Segoe UI', Arial, sans-serif; 
-            margin: 0; 
-            padding: 20px; 
-            background-color: #f5f5f5; 
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
         }
+        
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            margin: 0; 
+            padding: 0;
+            background: linear-gradient(135deg, #f5f7fa 0%, #e8edf2 100%);
+            color: #2c3e50;
+            line-height: 1.6;
+        }
+        
+        .container {
+            max-width: 1800px;
+            margin: 0 auto;
+            padding: 30px;
+        }
+        
         .header { 
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             color: white;
-            padding: 30px; 
-            border-radius: 10px; 
-            margin-bottom: 20px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            padding: 40px 50px;
+            border-radius: 16px;
+            margin-bottom: 30px;
+            box-shadow: 0 8px 32px rgba(102, 126, 234, 0.15);
         }
+        
+        .header h1 {
+            font-size: 2em;
+            font-weight: 600;
+            margin-bottom: 12px;
+            letter-spacing: -0.5px;
+        }
+        
+        .header p {
+            font-size: 0.95em;
+            opacity: 0.95;
+            margin: 6px 0;
+            font-weight: 400;
+        }
+        
         .summary { 
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
             gap: 20px;
             margin-bottom: 30px;
         }
+        
         .summary-card {
             background: white;
-            padding: 20px;
-            border-radius: 8px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            padding: 28px 32px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
             text-align: center;
+            border: 1px solid #e8edf2;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
         }
+        
+        .summary-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+        }
+        
         .summary-card h3 {
-            margin: 0 0 10px 0;
-            color: #333;
+            margin: 0 0 12px 0;
+            color: #6c757d;
+            font-size: 0.85em;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
         }
+        
         .summary-card .value {
-            font-size: 2em;
-            font-weight: bold;
-            color: #667eea;
+            font-size: 2.2em;
+            font-weight: 700;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
         }
-        .simulations {
+        
+        .section {
             background: white;
-            border-radius: 10px;
+            border-radius: 12px;
             overflow: hidden;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+            margin-bottom: 30px;
+            border: 1px solid #e8edf2;
         }
-        .simulations h2 {
-            background: #667eea;
+        
+        .section-header {
+            background: linear-gradient(135deg, #f8f9fa 0%, #f1f3f5 100%);
+            color: #2c3e50;
+            padding: 24px 32px;
+            border-bottom: 2px solid #e8edf2;
+        }
+        
+        .section-header h2 {
+            font-size: 1.3em;
+            font-weight: 600;
+            letter-spacing: -0.3px;
+        }
+        
+        .task-form {
+            padding: 28px 32px;
+            background: #fafbfc;
+            border-bottom: 1px solid #e8edf2;
+        }
+        
+        .task-form input, .task-form select {
+            margin: 6px 8px 6px 0;
+            padding: 10px 14px;
+            border: 1px solid #dde2e8;
+            border-radius: 8px;
+            font-size: 0.95em;
+            background: white;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        
+        .task-form input:focus, .task-form select:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        
+        .task-form button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             color: white;
-            margin: 0;
-            padding: 20px;
+            padding: 11px 24px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.95em;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            box-shadow: 0 2px 8px rgba(102, 126, 234, 0.2);
         }
+        
+        .task-form button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+        }
+        
         table { 
             width: 100%; 
-            border-collapse: collapse; 
+            border-collapse: collapse;
         }
+        
         th, td { 
-            border-bottom: 1px solid #eee; 
-            padding: 12px; 
-            text-align: left; 
+            padding: 16px 20px;
+            text-align: left;
+            font-size: 0.9em;
         }
+        
         th { 
-            background-color: #f8f9fa; 
+            background: #f8f9fa;
+            color: #495057;
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 0.75em;
+            letter-spacing: 0.5px;
+            border-bottom: 2px solid #e8edf2;
+        }
+        
+        td {
+            border-bottom: 1px solid #f1f3f5;
+        }
+        
+        tr:hover {
+            background-color: #fafbfc;
+        }
+        
+        tr.completed {
+            background: linear-gradient(90deg, #f0f9ff 0%, #e0f2fe 100%);
+        }
+        
+        tr.completed:hover {
+            background: linear-gradient(90deg, #e0f2fe 0%, #d0ebfd 100%);
+        }
+        
+        tr.task-pending {
+            background: linear-gradient(90deg, #fffbeb 0%, #fef3c7 100%);
+        }
+        
+        tr.task-pending:hover {
+            background: linear-gradient(90deg, #fef3c7 0%, #fde68a 100%);
+        }
+        
+        .task-badge {
+            background: linear-gradient(135deg, #60a5fa 0%, #3b82f6 100%);
+            color: white;
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 0.75em;
+            font-weight: 600;
+            margin-left: 6px;
+            display: inline-block;
+        }
+        
+        .entry-type {
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 0.75em;
+            font-weight: 600;
+            letter-spacing: 0.3px;
+        }
+        
+        .entry-simulation {
+            background: #e0f2fe;
+            color: #0369a1;
+        }
+        
+        .entry-task {
+            background: #fef3c7;
+            color: #92400e;
+        }
+        
+        .status {
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 0.8em;
+            font-weight: 600;
+            letter-spacing: 0.3px;
+        }
+        
+        .status-running { 
+            background: #d1fae5;
+            color: #065f46;
+        }
+        
+        .status-recently_stopped { 
+            background: #fed7aa;
+            color: #9a3412;
+        }
+        
+        .status-stopped { 
+            background: #fecaca;
+            color: #991b1b;
+        }
+        
+        .location {
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 0.75em;
             font-weight: 600;
         }
-        tr:hover {
-            background-color: #f8f9fa;
-        }
-        tr.completed {
-            background-color: #d4edda;
-        }
-        tr.completed:hover {
-            background-color: #c3e6cb;
-        }
-        tr.task-pending {
-            background-color: #fff3cd;
-            font-style: italic;
-        }
-        tr.task-pending:hover {
-            background-color: #ffe69c;
-        }
-        .task-badge {
-            background-color: #17a2b8;
-            color: white;
-            padding: 3px 8px;
-            border-radius: 12px;
-            font-size: 0.75em;
-            font-weight: bold;
-            margin-left: 5px;
-        }
-        .entry-type {
-            padding: 2px 6px;
-            border-radius: 12px;
-            font-size: 0.75em;
-            font-weight: bold;
-        }
-        .entry-simulation {
-            background-color: #e3f2fd;
-            color: #1565c0;
-        }
-        .entry-task {
-            background-color: #fff3cd;
-            color: #856404;
-        }
-        .status {
-            padding: 4px 12px;
-            border-radius: 20px;
-            font-size: 0.85em;
-            font-weight: bold;
-        }
-        .status-running { 
-            background-color: #d4edda; 
-            color: #155724; 
-        }
-        .status-recently_stopped { 
-            background-color: #fff3cd; 
-            color: #856404; 
-        }
-        .status-stopped { 
-            background-color: #f8d7da; 
-            color: #721c24; 
-        }
-        .location {
-            padding: 2px 8px;
-            border-radius: 12px;
-            font-size: 0.8em;
-            font-weight: bold;
-        }
+        
         .location-local {
-            background-color: #e8f5e8;
-            color: #2d5a2d;
+            background: #d1fae5;
+            color: #065f46;
         }
+        
         .location-remote {
-            background-color: #e3f2fd;
-            color: #1565c0;
+            background: #ddd6fe;
+            color: #5b21b6;
         }
+        
         .progress-bar {
-            width: 150px;
-            height: 20px;
-            background-color: #e9ecef;
-            border-radius: 10px;
+            width: 140px;
+            height: 8px;
+            background-color: #e5e7eb;
+            border-radius: 4px;
             overflow: hidden;
             position: relative;
         }
+        
         .progress-fill {
             height: 100%;
-            background: linear-gradient(90deg, #28a745, #20c997);
+            background: linear-gradient(90deg, #34d399, #10b981);
             transition: width 0.3s ease;
+            border-radius: 4px;
         }
+        
         .progress-fill.completed {
-            background: linear-gradient(90deg, #218838, #17a2b8);
+            background: linear-gradient(90deg, #60a5fa, #3b82f6);
         }
+        
         .completed-badge {
             position: absolute;
-            right: 5px;
+            right: 2px;
             top: 50%;
             transform: translateY(-50%);
             color: white;
-            font-size: 0.75em;
-            font-weight: bold;
-            text-shadow: 0 0 3px rgba(0,0,0,0.3);
+            font-size: 0.65em;
+            font-weight: 700;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.2);
         }
-        .tasks-section {
-            background: white;
-            border-radius: 10px;
-            overflow: hidden;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-            margin-bottom: 30px;
-        }
-        .tasks-section h2 {
-            background: #764ba2;
-            color: white;
-            margin: 0;
-            padding: 20px;
-        }
-        .task-form {
-            padding: 20px;
-            background: #f8f9fa;
-            border-bottom: 2px solid #e9ecef;
-        }
-        .task-form input, .task-form select, .task-form textarea {
-            margin: 5px;
-            padding: 8px;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-        }
-        .task-form button {
-            background: #764ba2;
-            color: white;
-            padding: 10px 20px;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            font-weight: bold;
-        }
-        .task-form button:hover {
-            background: #5e3a7e;
-        }
+        
         .btn-complete {
-            background: #28a745;
+            background: linear-gradient(135deg, #34d399, #10b981);
             color: white;
-            padding: 5px 10px;
+            padding: 6px 14px;
             margin: 2px;
             border: none;
-            border-radius: 3px;
+            border-radius: 6px;
             cursor: pointer;
-            font-size: 0.85em;
+            font-size: 0.8em;
+            font-weight: 600;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
         }
+        
+        .btn-complete:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
+        }
+        
         .btn-delete {
-            background: #dc3545;
+            background: linear-gradient(135deg, #f87171, #ef4444);
             color: white;
-            padding: 5px 10px;
+            padding: 6px 14px;
             margin: 2px;
             border: none;
-            border-radius: 3px;
+            border-radius: 6px;
             cursor: pointer;
-            font-size: 0.85em;
+            font-size: 0.8em;
+            font-weight: 600;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
         }
+        
+        .btn-delete:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 2px 8px rgba(239, 68, 68, 0.3);
+        }
+        
         .refresh-info {
             position: fixed;
-            top: 20px;
-            right: 20px;
-            background: rgba(0,0,0,0.8);
+            top: 24px;
+            right: 24px;
+            background: rgba(44, 62, 80, 0.95);
+            backdrop-filter: blur(10px);
             color: white;
-            padding: 10px 15px;
-            border-radius: 5px;
-            font-size: 0.9em;
+            padding: 12px 18px;
+            border-radius: 8px;
+            font-size: 0.85em;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            font-weight: 500;
+        }
+        
+        .time-display {
+            display: flex;
+            align-items: center;
+            gap: 10px;
         }
     </style>
 </head>
@@ -1018,213 +1140,211 @@ HTML_TEMPLATE = """
         Auto-refresh: 30s | Last update: {{ data.last_scan[:19] }}
     </div>
     
-    <div class="header">
-        <h1>\U0001f9ea Molecular Dynamics Simulation Monitor</h1>
-        <p>Monitoring local and cluster simulations (remote takes priority)</p>
-        <p>Total simulations: {{ data.total_simulations }} | 
-           Running: {{ data.summary.running_simulations }} |
-           Recently active: {{ data.summary.recently_active }} |
-           Pending tasks: {{ data.summary.pending_tasks }}
-           {% if data.summary.email_notifications %} | \U0001f4e7 Email alerts: ON{% endif %}</p>
-        <p>Local: {{ data.summary.by_location.get('local', 0) }} | 
-           Remote: {{ data.summary.by_location.get('remote', 0) }}</p>
-    </div>
-    
-    <div class="summary">
-        <div class="summary-card">
-            <h3>Total Steps</h3>
-            <div class="value">{{ "{:,}".format(data.summary.total_steps) }}</div>
+    <div class="container">
+        <div class="header">
+            <h1>Molecular Dynamics Simulation Monitor</h1>
+            <p>Monitoring local and cluster simulations \u2022 Remote priority enabled</p>
+            <p style="margin-top: 12px;">
+                Simulations: {{ data.total_simulations }} \u2022 
+                Running: {{ data.summary.running_simulations }} \u2022 
+                Active: {{ data.summary.recently_active }} \u2022 
+                Tasks: {{ data.summary.pending_tasks }}
+                {% if data.summary.email_notifications %} \u2022 Email alerts enabled{% endif %}
+            </p>
+            <p>
+                Local: {{ data.summary.by_location.get('local', 0) }} \u2022 
+                Remote: {{ data.summary.by_location.get('remote', 0) }}
+            </p>
         </div>
-        <div class="summary-card">
-            <h3>Data Size</h3>
-            <div class="value">{{ "%.1f"|format(data.summary.total_file_size_mb) }} MB</div>
+        
+        <div class="summary">
+            <div class="summary-card">
+                <h3>Total Steps</h3>
+                <div class="value">{{ "{:,}".format(data.summary.total_steps) }}</div>
+            </div>
+            <div class="summary-card">
+                <h3>Data Size</h3>
+                <div class="value">{{ "%.1f"|format(data.summary.total_file_size_mb) }} MB</div>
+            </div>
+            <div class="summary-card">
+                <h3>Avg Rate</h3>
+                <div class="value">{{ "%.0f"|format(data.summary.avg_steps_per_hour) }}/hr</div>
+            </div>
+            <div class="summary-card">
+                <h3>Active</h3>
+                <div class="value">{{ data.summary.running_simulations }}</div>
+            </div>
+            <div class="summary-card">
+                <h3>Pending</h3>
+                <div class="value">{{ data.summary.pending_tasks }}</div>
+            </div>
         </div>
-        <div class="summary-card">
-            <h3>Avg Rate</h3>
-            <div class="value">{{ "%.0f"|format(data.summary.avg_steps_per_hour) }}/hr</div>
+        
+        <div class="section">
+            <div class="section-header">
+                <h2>Add New Task</h2>
+            </div>
+            <div class="task-form">
+                <form id="addTaskForm" onsubmit="addTask(event)">
+                    <select id="taskCompound" required>
+                        <option value="">Select Compound</option>
+                        <option value="anthracene">Anthracene</option>
+                        <option value="rubrene">Rubrene</option>
+                    </select>
+                    <select id="taskSimType" required>
+                        <option value="">Select Type</option>
+                        <option value="dimer_vac">Dimer Vac</option>
+                        <option value="dimer_mof">Dimer MOF</option>
+                        <option value="monomers_mof">Monomers MOF</option>
+                    </select>
+                    <input type="text" id="taskDescription" placeholder="Description" required style="width: 300px;">
+                    <input type="number" id="taskTarget" placeholder="Target (ns)" value="1.0" step="0.1" min="0.1" style="width: 100px;">
+                    <select id="taskPriority">
+                        <option value="low">Low Priority</option>
+                        <option value="medium" selected>Medium Priority</option>
+                        <option value="high">High Priority</option>
+                    </select>
+                    <button type="submit">Add Task</button>
+                </form>
+            </div>
         </div>
-        <div class="summary-card">
-            <h3>Active Sims</h3>
-            <div class="value">{{ data.summary.running_simulations }}</div>
-        </div>
-        <div class="summary-card">
-            <h3>Pending Tasks</h3>
-            <div class="value">{{ data.summary.pending_tasks }}</div>
-        </div>
-    </div>
-    
-    <div class="tasks-section">
-        <h2>\U0001f4cb Add New Task</h2>
-        <div class="task-form">
-            <form id="addTaskForm" onsubmit="addTask(event)">
-                <select id="taskCompound" required>
-                    <option value="">Select Compound</option>
-                    <option value="anthracene">Anthracene</option>
-                    <option value="rubrene">Rubrene</option>
-                </select>
-                <select id="taskSimType" required>
-                    <option value="">Select Type</option>
-                    <option value="dimer_vac">Dimer Vac</option>
-                    <option value="dimer_mof">Dimer MOF</option>
-                    <option value="monomers_mof">Monomers MOF</option>
-                </select>
-                <input type="text" id="taskDescription" placeholder="Description" required style="width: 300px;">
-                <input type="number" id="taskTarget" placeholder="Target (ns)" value="1.0" step="0.1" min="0.1" style="width: 100px;">
-                <select id="taskPriority">
-                    <option value="low">Low</option>
-                    <option value="medium" selected>Medium</option>
-                    <option value="high">High</option>
-                </select>
-                <button type="submit">\u2795 Add Task</button>
-            </form>
-        </div>
-    </div>
-    
-    <div class="simulations">
-        <h2>\U0001f4ca Simulations & Tasks</h2>
-        <table>
-            <tr>
-                <th>Type</th>
-                <th>Location</th>
-                <th>Compound</th>
-                <th>Sim Type</th>
-                <th>Simulation / Task</th>
-                <th>Files</th>
-                <th>Status</th>
-                <th>Current Step</th>
-                <th>Current Time</th>
-                <th>Simulation Time</th>
-                <th>File Size</th>
-                <th>Rate (steps/hr)</th>
-                <th>Last Update</th>
-                <th>Actions</th>
-            </tr>
-            {% for sim in data.simulations %}
-            {% set ns_completed = sim.steps_completed * 2 / 1000000 %}
-            {% set progress_percent = (ns_completed / sim.get('task_target_ns', 1.0) * 100) if ns_completed < sim.get('task_target_ns', 1.0) else 100 %}
-            {% set is_completed = ns_completed >= sim.get('task_target_ns', 1.0) %}
-            {% set is_task_entry = sim.entry_type == 'task' %}
-            <tr{% if is_completed %} class="completed"{% elif is_task_entry %} class="task-pending"{% endif %}>
-                <td>
-                    <span class="entry-type entry-{{ sim.entry_type }}">
-                        {% if is_task_entry %}\U0001f4cb TASK{% else %}\U0001f4be SIM{% endif %}
-                    </span>
-                </td>
-                <td>
-                    {% if not is_task_entry %}
-                    <span class="location location-{{ sim.location }}">
-                        {{ sim.host if sim.location == 'remote' else 'local' }}
-                    </span>
-                    {% else %}
-                    <span style="color: #6c757d;">\u2014</span>
-                    {% endif %}
-                </td>
-                <td><strong>{{ sim.compound }}</strong></td>
-                <td>{{ sim.simulation_type.replace('_', ' ').title() }}</td>
-                <td>
-                    {{ sim.simulation_name if sim.simulation_name else sim.filename }}
-                    {% if sim.get('has_task') %}
-                    <span class="task-badge">
-                        \U0001f3af {{ sim.task_priority.upper() }} 
-                        ({{ sim.task_target_ns }} ns)
-                    </span>
-                    {% endif %}
-                    {% if is_task_entry %}
-                    <br><span style="font-size: 0.85em; color: #856404;">{{ sim.description }}</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if not is_task_entry %}
-                        {% if sim.file_count > 1 %}
-                            <span style="background-color: #e3f2fd; padding: 2px 6px; border-radius: 12px; font-size: 0.85em;">
-                                {{ sim.file_count }} files
-                            </span>
-                        {% else %}
-                            1 file
-                        {% endif %}
-                    {% else %}
-                        <span style="color: #6c757d;">\u2014</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if is_task_entry %}
-                    <span class="status" style="background-color: #fff3cd; color: #856404;">To Do</span>
-                    {% else %}
-                    <span class="status status-{{ sim.status }}">{{ sim.status.replace('_', ' ').title() }}</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if not is_task_entry %}
-                    {{ "{:,}".format(sim.current_step) }}
-                    {% else %}
-                    <span style="color: #6c757d;">\u2014</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if not is_task_entry %}
-                    {{ sim.current_time }}
-                    {% else %}
-                    <span style="color: #6c757d;">\u2014</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if not is_task_entry %}
-                    <div style="display: flex; align-items: center; gap: 10px;">
-                        <div class="progress-bar">
-                            <div class="progress-fill{% if is_completed %} completed{% endif %}" style="width: {{ progress_percent }}%"></div>
-                            {% if is_completed %}
-                            <span class="completed-badge">\u2713 DONE</span>
-                            {% endif %}
-                        </div>
-                        <span style="{% if is_completed %}font-weight: bold; color: #28a745;{% endif %}">
-                            {{ sim.simulation_time }}
-                            {% if is_completed %}
-                            <span style="font-size: 0.9em;"> ({{ "%.2f"|format(ns_completed) }} ns)</span>
-                            {% endif %}
+        
+        <div class="section">
+            <div class="section-header">
+                <h2>Simulations & Tasks</h2>
+            </div>
+            <table>
+                <tr>
+                    <th>Type</th>
+                    <th>Location</th>
+                    <th>Compound</th>
+                    <th>Simulation Type</th>
+                    <th>Name / Description</th>
+                    <th>Files</th>
+                    <th>Status</th>
+                    <th>Current Step</th>
+                    <th>Progress</th>
+                    <th>Size</th>
+                    <th>Rate</th>
+                    <th>Updated</th>
+                    <th>Actions</th>
+                </tr>
+                {% for sim in data.simulations %}
+                {% set ns_completed = sim.steps_completed * 2 / 1000000 %}
+                {% set progress_percent = (ns_completed / sim.get('task_target_ns', 1.0) * 100) if ns_completed < sim.get('task_target_ns', 1.0) else 100 %}
+                {% set is_completed = ns_completed >= sim.get('task_target_ns', 1.0) %}
+                {% set is_task_entry = sim.entry_type == 'task' %}
+                <tr{% if is_completed %} class="completed"{% elif is_task_entry %} class="task-pending"{% endif %}>
+                    <td>
+                        <span class="entry-type entry-{{ sim.entry_type }}">
+                            {% if is_task_entry %}TASK{% else %}SIM{% endif %}
                         </span>
-                    </div>
-                    {% else %}
-                    <div style="display: flex; align-items: center; gap: 10px;">
-                        <div class="progress-bar">
-                            <div class="progress-fill" style="width: 0%"></div>
+                    </td>
+                    <td>
+                        {% if not is_task_entry %}
+                        <span class="location location-{{ sim.location }}">
+                            {{ sim.host if sim.location == 'remote' else 'LOCAL' }}
+                        </span>
+                        {% else %}
+                        <span style="color: #9ca3af;">\u2014</span>
+                        {% endif %}
+                    </td>
+                    <td><strong>{{ sim.compound|title }}</strong></td>
+                    <td>{{ sim.simulation_type.replace('_', ' ').title() }}</td>
+                    <td>
+                        {{ sim.simulation_name if sim.simulation_name else sim.filename }}
+                        {% if sim.get('has_task') %}
+                        <span class="task-badge">
+                            {{ sim.task_priority.upper() }} \u2022 {{ sim.task_target_ns }} ns
+                        </span>
+                        {% endif %}
+                        {% if is_task_entry %}
+                        <br><span style="font-size: 0.85em; color: #92400e;">{{ sim.description }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if not is_task_entry %}
+                            {% if sim.file_count > 1 %}
+                                <span style="background-color: #e0f2fe; color: #0369a1; padding: 4px 10px; border-radius: 6px; font-size: 0.8em; font-weight: 600;">
+                                    {{ sim.file_count }}
+                                </span>
+                            {% else %}
+                                <span style="color: #6b7280;">1</span>
+                            {% endif %}
+                        {% else %}
+                            <span style="color: #9ca3af;">\u2014</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if is_task_entry %}
+                        <span class="status" style="background-color: #fef3c7; color: #92400e;">To Do</span>
+                        {% else %}
+                        <span class="status status-{{ sim.status }}">{{ sim.status.replace('_', ' ').title() }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if not is_task_entry %}
+                        <span style="font-family: 'SF Mono', Monaco, monospace; font-size: 0.85em;">{{ "{:,}".format(sim.current_step) }}</span>
+                        {% else %}
+                        <span style="color: #9ca3af;">\u2014</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if not is_task_entry %}
+                        <div class="time-display">
+                            <div class="progress-bar">
+                                <div class="progress-fill{% if is_completed %} completed{% endif %}" style="width: {{ progress_percent }}%"></div>
+                                {% if is_completed %}
+                                <span class="completed-badge">\u2713</span>
+                                {% endif %}
+                            </div>
+                            <span style="{% if is_completed %}font-weight: 600; color: #0369a1;{% else %}color: #6b7280;{% endif %} font-size: 0.9em;">
+                                {{ sim.simulation_time }}
+                            </span>
                         </div>
-                        <span style="color: #856404; font-style: italic;">Target: {{ sim.task_target_ns }} ns</span>
-                    </div>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if not is_task_entry %}
-                    {{ "%.1f"|format(sim.file_size_mb) }} MB
-                    {% else %}
-                    <span style="color: #6c757d;">\u2014</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if not is_task_entry %}
-                    {{ "%.0f"|format(sim.steps_per_hour) if sim.steps_per_hour else "N/A" }}
-                    {% else %}
-                    <span style="color: #6c757d;">\u2014</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if not is_task_entry %}
-                    {{ sim.last_modified[11:19] }}
-                    {% else %}
-                    <span style="color: #6c757d; font-size: 0.85em;">{{ sim.last_modified[:10] }}</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if is_task_entry %}
-                    <button class="btn-delete" onclick="deleteTask('{{ sim.task_id }}')">\u2717 Delete</button>
-                    {% elif sim.get('has_task') %}
-                    <button class="btn-complete" onclick="completeTask('{{ sim.task_id }}')">\u2713 Done</button>
-                    {% else %}
-                    <span style="color: #6c757d;">\u2014</span>
-                    {% endif %}
-                </td>
-            </tr>
-            {% endfor %}
-        </table>
+                        {% else %}
+                        <div class="time-display">
+                            <div class="progress-bar">
+                                <div class="progress-fill" style="width: 0%"></div>
+                            </div>
+                            <span style="color: #92400e; font-size: 0.85em;">{{ sim.task_target_ns }} ns</span>
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if not is_task_entry %}
+                        <span style="color: #6b7280; font-size: 0.9em;">{{ "%.1f"|format(sim.file_size_mb) }} MB</span>
+                        {% else %}
+                        <span style="color: #9ca3af;">\u2014</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if not is_task_entry %}
+                        <span style="color: #6b7280; font-size: 0.9em;">{{ "%.0f"|format(sim.steps_per_hour) if sim.steps_per_hour else "\u2014" }}</span>
+                        {% else %}
+                        <span style="color: #9ca3af;">\u2014</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if not is_task_entry %}
+                        <span style="color: #6b7280; font-size: 0.85em;">{{ sim.last_modified[11:19] }}</span>
+                        {% else %}
+                        <span style="color: #9ca3af; font-size: 0.8em;">{{ sim.last_modified[:10] }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if is_task_entry %}
+                        <button class="btn-delete" onclick="deleteTask('{{ sim.task_id }}')">Delete</button>
+                        {% elif sim.get('has_task') %}
+                        <button class="btn-complete" onclick="completeTask('{{ sim.task_id }}')">Complete</button>
+                        {% else %}
+                        <span style="color: #9ca3af;">\u2014</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </table>
+        </div>
     </div>
     
     <script>
