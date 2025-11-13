@@ -22,35 +22,88 @@ from flask import Flask, render_template_string, jsonify
 import argparse
 
 class SimulationMonitor:
-    def __init__(self, base_dir="~/jl", remote_configs=None):
+    def __init__(self, base_dir="~/jl", remote_configs=None, local_interval=30, remote_interval=300):
         self.base_dir = Path(base_dir).expanduser()
         self.compounds = ["anthracene", "rubrene"]
         self.sim_types = ["dimer_vac", "dimer_mof", "monomers_mof"]
         self.running = False
         self.current_data = None
         self.remote_configs = remote_configs or []
-        
+        self.local_interval = local_interval  # Check local every 30 seconds
+        self.remote_interval = remote_interval  # Check remote every 5 minutes by default
+        self.last_remote_scan = 0  # Timestamp of last remote scan
+        self.ssh_control_dir = None
+        self._setup_ssh_multiplexing()
+
+    def _setup_ssh_multiplexing(self):
+        """Set up SSH connection multiplexing for efficient remote connections"""
+        # Create a temporary directory for SSH control sockets
+        self.ssh_control_dir = tempfile.mkdtemp(prefix="md_monitor_ssh_")
+        print(f"SSH multiplexing enabled: {self.ssh_control_dir}")
+
+    def _get_ssh_command_prefix(self, host):
+        """Get SSH command with multiplexing options"""
+        control_path = os.path.join(self.ssh_control_dir, f"ssh-{host.replace('@', '_').replace(':', '_')}")
+        # ControlMaster=auto: automatically use existing connection or create new one
+        # ControlPersist=10m: keep connection alive for 10 minutes after last use
+        return [
+            'ssh',
+            '-o', 'ControlMaster=auto',
+            '-o', f'ControlPath={control_path}',
+            '-o', 'ControlPersist=10m',
+            '-o', 'ConnectTimeout=10',
+            '-o', 'ServerAliveInterval=60',
+            '-o', 'ServerAliveCountMax=3',
+            host
+        ]
+
+    def _cleanup_ssh_connections(self):
+        """Clean up SSH control sockets"""
+        if self.ssh_control_dir and os.path.exists(self.ssh_control_dir):
+            try:
+                import shutil
+                shutil.rmtree(self.ssh_control_dir)
+                print("SSH connections cleaned up")
+            except Exception as e:
+                print(f"Error cleaning up SSH: {e}")
+
     def scan_directories(self):
         """Scan all simulation directories (local and remote) and extract progress"""
         simulations = []
-        
-        # Scan remote directories FIRST
+        current_time = time.time()
+
+        # Check if it's time to scan remote (only scan every remote_interval seconds)
+        should_scan_remote = (current_time - self.last_remote_scan) >= self.remote_interval
+
+        # Scan remote directories FIRST (but only if interval has passed)
         remote_sim_keys = set()  # Track which simulations are on remote
-        for remote_config in self.remote_configs:
-            print(f"Scanning remote: {remote_config['host']}:{remote_config['base_path']}")
-            remote_sims = self.scan_remote_directories(remote_config)
-            simulations.extend(remote_sims)
-            
-            # Track remote simulation keys (compound, sim_type, base_name)
-            for sim in remote_sims:
-                filename = sim['filename']
-                base_name = filename.replace('.en', '')
-                base_name = re.sub(r'-md-\d+$', '', base_name)
-                key = (sim['compound'], sim['simulation_type'], base_name)
-                remote_sim_keys.add(key)
-        
-        # Scan local directories, but exclude those found on remote
-        print("Scanning local directories...")
+        if should_scan_remote and self.remote_configs:
+            for remote_config in self.remote_configs:
+                print(f"Scanning remote: {remote_config['host']}:{remote_config['base_path']} "
+                      f"(every {self.remote_interval}s)")
+                remote_sims = self.scan_remote_directories(remote_config)
+                simulations.extend(remote_sims)
+
+                # Track remote simulation keys (compound, sim_type, base_name)
+                for sim in remote_sims:
+                    filename = sim['filename']
+                    base_name = filename.replace('.en', '')
+                    base_name = re.sub(r'-md-\d+$', '', base_name)
+                    key = (sim['compound'], sim['simulation_type'], base_name)
+                    remote_sim_keys.add(key)
+
+            self.last_remote_scan = current_time
+
+            # Cache remote results for next local-only scans
+            self.cached_remote_sims = simulations.copy()
+            self.cached_remote_keys = remote_sim_keys.copy()
+        else:
+            # Use cached remote results
+            if hasattr(self, 'cached_remote_sims'):
+                simulations.extend(self.cached_remote_sims)
+                remote_sim_keys = self.cached_remote_keys
+
+        # Always scan local directories (but exclude those found on remote)
         local_sims = self.scan_local_directories(exclude_keys=remote_sim_keys)
         simulations.extend(local_sims)
         
@@ -143,9 +196,10 @@ class SimulationMonitor:
     def list_remote_files(self, host, remote_path, pattern):
         """List files matching pattern on remote host"""
         try:
-            cmd = f"ssh {host} 'find {remote_path} -maxdepth 1 -name \"{pattern}\" -type f 2>/dev/null | xargs -I {{}} basename {{}}'"
-            result = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30)
-            
+            ssh_cmd = self._get_ssh_command_prefix(host)
+            ssh_cmd.append(f'find {remote_path} -maxdepth 1 -name "{pattern}" -type f 2>/dev/null | xargs -I {{}} basename {{}}')
+            result = subprocess.run(ssh_cmd, capture_output=True, text=True, timeout=30)
+
             if result.returncode == 0 and result.stdout.strip():
                 return result.stdout.strip().split('\n')
             return []
@@ -156,9 +210,10 @@ class SimulationMonitor:
     def get_remote_file_info(self, host, remote_path):
         """Get file info (size, mtime) from remote host"""
         try:
-            cmd = f"ssh {host} 'stat -c \"%s %Y\" {remote_path} 2>/dev/null'"
-            result = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30)
-            
+            ssh_cmd = self._get_ssh_command_prefix(host)
+            ssh_cmd.append(f'stat -c "%s %Y" {remote_path} 2>/dev/null')
+            result = subprocess.run(ssh_cmd, capture_output=True, text=True, timeout=30)
+
             if result.returncode == 0 and result.stdout.strip():
                 size_str, mtime_str = result.stdout.strip().split()
                 return int(size_str), int(mtime_str)
@@ -170,10 +225,11 @@ class SimulationMonitor:
     def read_remote_file_sample(self, host, remote_path, lines=20):
         """Read first and last few lines from remote file"""
         try:
-            # Get first and last lines
-            cmd = f"ssh {host} '(head -n {lines} {remote_path}; echo \"---SEPARATOR---\"; tail -n {lines} {remote_path}; echo \"---LINECOUNT---\"; wc -l < {remote_path}) 2>/dev/null'"
-            result = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30)
-            
+            # Get first and last lines in a single SSH call
+            ssh_cmd = self._get_ssh_command_prefix(host)
+            ssh_cmd.append(f'(head -n {lines} {remote_path}; echo "---SEPARATOR---"; tail -n {lines} {remote_path}; echo "---LINECOUNT---"; wc -l < {remote_path}) 2>/dev/null')
+            result = subprocess.run(ssh_cmd, capture_output=True, text=True, timeout=30)
+
             if result.returncode == 0 and result.stdout.strip():
                 content = result.stdout.strip()
                 parts = content.split('---SEPARATOR---')
@@ -182,7 +238,7 @@ class SimulationMonitor:
                     tail_and_count = parts[1].split('---LINECOUNT---')
                     last_lines = tail_and_count[0].strip().split('\n')
                     line_count = int(tail_and_count[1].strip()) if len(tail_and_count) > 1 else len(first_lines)
-                    
+
                     return first_lines, last_lines, line_count
             return [], [], 0
         except Exception as e:
@@ -515,28 +571,31 @@ class SimulationMonitor:
         
         return summary
     
-    def monitoring_loop(self, interval=30):
-        """Continuous monitoring loop"""
+    def monitoring_loop(self):
+        """Continuous monitoring loop - local checked every local_interval, remote every remote_interval"""
         self.running = True
         while self.running:
             try:
                 self.update_data()
                 local_count = len([s for s in self.current_data['simulations'] if s['location'] == 'local'])
                 remote_count = len([s for s in self.current_data['simulations'] if s['location'] == 'remote'])
+                next_remote_in = int(self.remote_interval - (time.time() - self.last_remote_scan))
                 print(f"[{datetime.now().strftime('%H:%M:%S')}] Updated data - "
                       f"{self.current_data['total_simulations']} simulations "
                       f"(local: {local_count}, remote: {remote_count}), "
-                      f"{self.current_data['summary'].get('running_simulations', 0)} running")
-                time.sleep(interval)
+                      f"{self.current_data['summary'].get('running_simulations', 0)} running "
+                      f"| Next remote scan in {next_remote_in}s")
+                time.sleep(self.local_interval)  # Use local_interval for loop frequency
             except KeyboardInterrupt:
                 break
             except Exception as e:
                 print(f"Error in monitoring loop: {e}")
-                time.sleep(interval)
-    
+                time.sleep(self.local_interval)
+
     def stop_monitoring(self):
-        """Stop the monitoring loop"""
+        """Stop the monitoring loop and clean up SSH connections"""
         self.running = False
+        self._cleanup_ssh_connections()
 
 # Flask Web App
 app = Flask(__name__)
@@ -816,21 +875,30 @@ def api_status():
 
 def main():
     global monitor
-    
+
     parser = argparse.ArgumentParser(description='Integrated MD Simulation Monitor with SSH Support')
     parser.add_argument('--base-dir', default='~/jl', help='Local base directory to scan')
     parser.add_argument('--port', type=int, default=5000, help='Web server port')
-    parser.add_argument('--interval', type=int, default=30, help='Update interval in seconds')
+    parser.add_argument('--local-interval', type=int, default=30, help='Local update interval in seconds (default: 30)')
+    parser.add_argument('--remote-interval', type=int, default=300, help='Remote update interval in seconds (default: 300/5min)')
+    parser.add_argument('--interval', type=int, help='(Deprecated) Use --local-interval instead')
     parser.add_argument('--no-browser', action='store_true', help='Don\'t open browser automatically')
     parser.add_argument('--remote-host', action='append', help='Remote host (format: user@host)')
     parser.add_argument('--remote-path', action='append', help='Remote base path (corresponding to each remote-host)')
-    
+
     args = parser.parse_args()
-    
-    print("\U0001f9ea Starting MD Simulation Monitor with SSH Support...")
+
+    # Support legacy --interval argument
+    if args.interval:
+        print(f"Warning: --interval is deprecated, use --local-interval and --remote-interval instead")
+        args.local_interval = args.interval
+
+    print("\U0001f9ea Starting MD Simulation Monitor with SSH Support (Optimized)...")
     print(f"\U0001f4c1 Local directory: {Path(args.base_dir).expanduser()}")
     print(f"\U0001f310 Web interface: http://localhost:{args.port}")
-    print(f"\u23f1\ufe0f  Update interval: {args.interval} seconds")
+    print(f"\u23f1\ufe0f  Local scan interval: {args.local_interval} seconds")
+    print(f"\U0001f5a5\ufe0f  Remote scan interval: {args.remote_interval} seconds ({args.remote_interval//60} minutes)")
+    print(f"\U0001f50c SSH multiplexing: Enabled (reuses connections for efficiency)")
     
     # Setup remote configurations
     remote_configs = []
@@ -862,18 +930,22 @@ def main():
         print(f"\U0001f5a5\ufe0f  Default remote: mot@tci5:/scratch_rune03a/mot/calculations/jl")
     
     print("\u2139\ufe0f  Remote simulations take priority (local duplicates hidden)")
-    
-    # Initialize monitor
-    monitor = SimulationMonitor(args.base_dir, remote_configs)
-    
+
+    # Initialize monitor with separate intervals
+    monitor = SimulationMonitor(
+        base_dir=args.base_dir,
+        remote_configs=remote_configs,
+        local_interval=args.local_interval,
+        remote_interval=args.remote_interval
+    )
+
     # Initial scan
     print("\U0001f4ca Performing initial scan...")
     monitor.update_data()
-    
+
     # Start monitoring in background thread
     monitor_thread = threading.Thread(
-        target=monitor.monitoring_loop, 
-        args=(args.interval,),
+        target=monitor.monitoring_loop,
         daemon=True
     )
     monitor_thread.start()

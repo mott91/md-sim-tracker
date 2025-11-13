@@ -10,6 +10,7 @@ A real-time web-based monitoring system for Molecular Dynamics simulations with 
 - \U0001f9ea **Multi-compound monitoring** - Track anthracene and rubrene MD simulations
 - \U0001f310 **Live web dashboard** - Real-time updates with auto-refresh every 30 seconds
 - \U0001f5a5\ufe0f **Remote cluster support** - Monitor simulations on SSH-accessible clusters
+- \U0001f50c **SSH optimization** - Connection multiplexing & smart polling intervals reduce cluster load
 - \U0001f4cb **Task management** - Create, track, and manage simulation to-do lists
 - \u23f1\ufe0f **Time conversion** - Automatic conversion of steps to ns/ps/fs (2 fs per step)
 - \u2705 **Progress tracking** - Visual progress bars with 1 ns goal indicators
@@ -100,8 +101,8 @@ python3 simulation_monitor.py --remote-host user@hostname --remote-path /remote/
 # Multiple remote hosts
 python3 simulation_monitor.py --remote-host user@host1 --remote-host user@host2
 
-# Custom port and update interval
-python3 simulation_monitor.py --port 8080 --interval 60
+# Custom port and scan intervals
+python3 simulation_monitor.py --port 8080 --local-interval 30 --remote-interval 600
 
 # Monitor local only (no remote)
 python3 simulation_monitor.py --remote-host ""
@@ -241,6 +242,44 @@ ssh user@remote-host 'echo "Connection successful"'
 
 Remote simulations take priority over local ones. If a simulation is found on a remote cluster, the local version will be hidden from the dashboard to avoid duplicates.
 
+### SSH Optimization
+
+The monitor uses advanced SSH techniques to minimize cluster load:
+
+**1. Connection Multiplexing (ControlMaster)**
+- Single persistent SSH connection per remote host
+- All subsequent commands reuse the same connection
+- Eliminates authentication overhead for each command
+- Connections persist for 10 minutes after last use
+
+**2. Smart Polling Intervals**
+- Local simulations: Scanned every 30 seconds (default)
+- Remote simulations: Scanned every 5 minutes (default)
+- Remote results cached between scans
+- Configurable via `--local-interval` and `--remote-interval`
+
+**3. Efficient Data Collection**
+- Single SSH call combines multiple operations (head, tail, wc)
+- Minimal data transfer (only first/last 20 lines)
+- Batch processing of all files in one scan
+
+**Impact:** Instead of 30+ SSH connections every 30 seconds, the monitor now makes:
+- 1 connection establishment per host (reused)
+- 3 SSH commands per file every 5 minutes (not 30 seconds)
+- ~90% reduction in SSH overhead for typical setups
+
+**Configuration Examples:**
+```bash
+# Check remote every 10 minutes instead of 5
+python3 simulation_monitor.py --remote-interval 600
+
+# More frequent remote checks (every 2 minutes)
+python3 simulation_monitor.py --remote-interval 120
+
+# Very infrequent remote checks (every 30 minutes)
+python3 simulation_monitor.py --remote-interval 1800
+```
+
 ## Energy File Format
 
 The monitor expects `.en` files with space-separated columns:
@@ -332,7 +371,10 @@ Simulations are classified as:
 
 ### Update Intervals
 
-Default: 30 seconds (configurable via `--interval`)
+- **Local scans**: Every 30 seconds by default (configurable via `--local-interval`)
+- **Remote scans**: Every 5 minutes (300 seconds) by default (configurable via `--remote-interval`)
+- Remote results are cached and reused between scans for efficiency
+- Legacy `--interval` option is deprecated but still supported for backward compatibility
 
 ## Troubleshooting
 

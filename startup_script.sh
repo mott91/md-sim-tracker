@@ -13,7 +13,8 @@ NC='\033[0m' # No Color
 # Configuration
 MONITOR_DIR="$HOME/jl"
 PORT=5000
-UPDATE_INTERVAL=30
+LOCAL_INTERVAL=30
+REMOTE_INTERVAL=300
 
 print_header() {
     echo -e "${BLUE}"
@@ -177,26 +178,26 @@ check_simulations() {
 
 start_monitor() {
     print_status "Starting simulation monitor..."
-    
+
     # Kill any existing instances
     pkill -f "simulation_monitor.py" 2>/dev/null || true
-    
+
     # Build command line arguments
-    MONITOR_ARGS="--base-dir $MONITOR_DIR --port $PORT --interval $UPDATE_INTERVAL"
-    
+    MONITOR_ARGS="--base-dir $MONITOR_DIR --port $PORT --local-interval $LOCAL_INTERVAL --remote-interval $REMOTE_INTERVAL"
+
     # Add remote settings if specified
     if [ -n "$REMOTE_HOST" ] && [ "$REMOTE_HOST" != "" ]; then
         MONITOR_ARGS="$MONITOR_ARGS --remote-host $REMOTE_HOST --remote-path $REMOTE_PATH"
     fi
-    
+
     # Add no-browser flag if requested
     if [ "$NO_BROWSER" = true ]; then
         MONITOR_ARGS="$MONITOR_ARGS --no-browser"
     fi
-    
+
     # Start the monitor
     echo -e "${BLUE}"
-    echo "Monitor Configuration:"
+    echo "Monitor Configuration (SSH Optimized):"
     echo "  Local Directory: $MONITOR_DIR"
     if [ -n "$REMOTE_HOST" ] && [ "$REMOTE_HOST" != "" ]; then
         echo "  Remote Host: $REMOTE_HOST"
@@ -206,13 +207,15 @@ start_monitor() {
         echo "  Remote Path: /scratch_rune03a/mot/calculations/jl (default)"
     fi
     echo "  Web Interface: http://localhost:$PORT"
-    echo "  Update Interval: ${UPDATE_INTERVAL}s"
+    echo "  Local Scan Interval: ${LOCAL_INTERVAL}s"
+    echo "  Remote Scan Interval: ${REMOTE_INTERVAL}s ($(($REMOTE_INTERVAL / 60)) minutes)"
+    echo "  SSH Multiplexing: Enabled (connection reuse)"
     echo "  Browser: Will attempt to open Firefox"
     echo -e "${NC}"
-    
+
     print_status "Launching monitor (press Ctrl+C to stop)..."
     sleep 2
-    
+
     python3 simulation_monitor.py $MONITOR_ARGS
 }
 
@@ -240,22 +243,30 @@ show_usage() {
     echo "Usage: $0 [OPTIONS]"
     echo ""
     echo "Options:"
-    echo "  -h, --help           Show this help message"
-    echo "  -d, --dir DIR        Set local monitoring directory (default: $HOME/jl)"
-    echo "  -p, --port PORT      Set web server port (default: 5000)"
-    echo "  -i, --interval SEC   Set update interval (default: 30)"
-    echo "  -r, --remote HOST    Add remote host (format: user@hostname)"
-    echo "  --remote-path PATH   Remote base path (default: /scratch_rune03a/mot/calculations/jl)"
-    echo "  --setup-only         Only setup dependencies, don't start monitor"
-    echo "  --no-browser         Don't open browser automatically"
-    echo "  --desktop-shortcut   Create desktop shortcut"
+    echo "  -h, --help                   Show this help message"
+    echo "  -d, --dir DIR                Set local monitoring directory (default: $HOME/jl)"
+    echo "  -p, --port PORT              Set web server port (default: 5000)"
+    echo "  -l, --local-interval SEC     Local scan interval in seconds (default: 30)"
+    echo "  --remote-interval SEC        Remote scan interval in seconds (default: 300/5min)"
+    echo "  -i, --interval SEC           (Deprecated) Set local interval"
+    echo "  -r, --remote HOST            Add remote host (format: user@hostname)"
+    echo "  --remote-path PATH           Remote base path (default: /scratch_rune03a/mot/calculations/jl)"
+    echo "  --setup-only                 Only setup dependencies, don't start monitor"
+    echo "  --no-browser                 Don't open browser automatically"
+    echo "  --desktop-shortcut           Create desktop shortcut"
     echo ""
     echo "Examples:"
-    echo "  $0                                    # Monitor local + default cluster"
-    echo "  $0 -r mot@tci5                      # Monitor local + mot@tci5"
-    echo "  $0 -r mot@tci5 --remote-path /path  # Monitor with custom remote path"
-    echo "  $0 -d ~/my_sims -p 8080 -i 60       # Custom local settings"
-    echo "  $0 -r \"\"                            # Monitor only local (no cluster)"
+    echo "  $0                                              # Monitor local + default cluster"
+    echo "  $0 -r mot@tci5                                  # Monitor local + mot@tci5"
+    echo "  $0 -r mot@tci5 --remote-path /path              # Monitor with custom remote path"
+    echo "  $0 -d ~/my_sims -p 8080 -l 60                   # Custom local settings"
+    echo "  $0 --local-interval 30 --remote-interval 600    # Check remote every 10 minutes"
+    echo "  $0 -r \"\"                                        # Monitor only local (no cluster)"
+    echo ""
+    echo "SSH Optimization:"
+    echo "  This monitor now uses SSH connection multiplexing to reduce cluster load."
+    echo "  Remote systems are scanned less frequently (default: every 5 minutes)."
+    echo "  Local systems are scanned more frequently (default: every 30 seconds)."
 }
 
 # Parse command line arguments
@@ -279,8 +290,17 @@ while [[ $# -gt 0 ]]; do
             PORT="$2"
             shift 2
             ;;
+        -l|--local-interval)
+            LOCAL_INTERVAL="$2"
+            shift 2
+            ;;
+        --remote-interval)
+            REMOTE_INTERVAL="$2"
+            shift 2
+            ;;
         -i|--interval)
-            UPDATE_INTERVAL="$2"
+            print_warning "The -i/--interval option is deprecated. Use -l/--local-interval instead."
+            LOCAL_INTERVAL="$2"
             shift 2
             ;;
         -r|--remote)
